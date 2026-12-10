@@ -38,3 +38,6 @@ This compiles `whisper-cli` (if not present), downloads `ggml-small-q5_1.bin` (i
 2. Drag **Spotiplay → Voice Play** onto a key and click it to open the bottom settings panel:
    - **Mic:** Select your microphone.
    - **Spotify API:** Create an app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) with Redirect URI `http://127.0.0.1:8888/callback`, paste your **Client ID**, and click **Connect Spotify**.
+
+## Disclaimer
+I made this project for my own Linux setup and used AI (I'm not that skilled, chill). I don't like larping as a dev, therefore the disclaimer. PRs and help are appreciated!
