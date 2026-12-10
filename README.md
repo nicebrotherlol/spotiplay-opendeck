@@ -39,5 +39,10 @@ This compiles `whisper-cli` (if not present), downloads `ggml-small-q5_1.bin` (i
    - **Mic:** Select your microphone.
    - **Spotify API:** Create an app in the [Spotify Developer Dashboard](https://developer.spotify.com/dashboard) with Redirect URI `http://127.0.0.1:8888/callback`, paste your **Client ID**, and click **Connect Spotify**.
 
+## Customizing the Icon
+Since I don't want Spotify on my back, `Icon.png` uses my PFP over the logo as a placeholder. If you want your own icon, without my stupid PFP:
+- Either set a custom key image directly inside **OpenDeck** (right-click the key), **or**
+- Replace `Icon.png` in the repo root before running `./build_and_package.sh` (with `python3-pil` / `Pillow` installed, the build script automatically regenerates all button state icons in `plugin/.../assets/`). (might look goofy, with some icons, tbh.)
+
 ## Disclaimer
 I made this project for my own Linux setup and used AI (I'm not that skilled, chill). I don't like larping as a dev, therefore the disclaimer. PRs and help are appreciated!

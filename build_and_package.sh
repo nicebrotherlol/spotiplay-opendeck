@@ -5,7 +5,57 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "$SCRIPT_DIR"
 
 PLUGIN_DIR="$SCRIPT_DIR/plugin/com.nicebrotherlol.spotiplay.sdPlugin"
-mkdir -p "$PLUGIN_DIR/models"
+mkdir -p "$PLUGIN_DIR/models" "$PLUGIN_DIR/assets"
+
+# 0. Regenerate plugin & state icons from Icon.png if Pillow (PIL) is available
+if [[ -f "$SCRIPT_DIR/Icon.png" ]] && python3 -c "import PIL" &>/dev/null; then
+  echo "==> Generating plugin icons from Icon.png..."
+  python3 -c '
+import os
+from PIL import Image
+
+src = Image.open("Icon.png").convert("RGBA")
+assets_dir = "plugin/com.nicebrotherlol.spotiplay.sdPlugin/assets"
+
+def make_padded(img, pad_ratio=0.08):
+    w, h = img.size
+    pad = int(max(w, h) * pad_ratio)
+    canvas = Image.new("RGBA", (w + 2 * pad, h + 2 * pad), (0, 0, 0, 0))
+    canvas.paste(img, (pad, pad), img)
+    return canvas
+
+def recolor_green(img, target_rgb):
+    out = img.copy()
+    px = out.load()
+    w, h = out.size
+    tr, tg, tb = target_rgb
+    for y in range(h):
+        for x in range(w):
+            r, g, b, a = px[x, y]
+            if a == 0:
+                continue
+            greenness = g - max(r, b)
+            if greenness > 45 and g > 130:
+                t = min(1.0, greenness / 130.0)
+                px[x, y] = (int(r * (1 - t) + tr * t), int(g * (1 - t) + tg * t), int(b * (1 - t) + tb * t), a)
+    return out
+
+padded_idle = make_padded(src)
+rec_src = make_padded(recolor_green(src, (230, 35, 45)))
+search_src = make_padded(recolor_green(src, (245, 155, 35)))
+
+src.resize((144, 144), Image.Resampling.LANCZOS).save(os.path.join(assets_dir, "icon.png"))
+src.resize((288, 288), Image.Resampling.LANCZOS).save(os.path.join(assets_dir, "icon@2x.png"))
+src.resize((28, 28), Image.Resampling.LANCZOS).save(os.path.join(assets_dir, "category.png"))
+src.resize((56, 56), Image.Resampling.LANCZOS).save(os.path.join(assets_dir, "category@2x.png"))
+padded_idle.resize((72, 72), Image.Resampling.LANCZOS).save(os.path.join(assets_dir, "action.png"))
+padded_idle.resize((144, 144), Image.Resampling.LANCZOS).save(os.path.join(assets_dir, "action@2x.png"))
+rec_src.resize((72, 72), Image.Resampling.LANCZOS).save(os.path.join(assets_dir, "recording.png"))
+rec_src.resize((144, 144), Image.Resampling.LANCZOS).save(os.path.join(assets_dir, "recording@2x.png"))
+search_src.resize((72, 72), Image.Resampling.LANCZOS).save(os.path.join(assets_dir, "searching.png"))
+search_src.resize((144, 144), Image.Resampling.LANCZOS).save(os.path.join(assets_dir, "searching@2x.png"))
+'
+fi
 
 # 1. Build static AVX2 whisper-cli if not already present (e.g. fresh git clone)
 if [[ ! -x "$PLUGIN_DIR/whisper-cli" ]]; then
