@@ -1,0 +1,989 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Spotiplay Settings</title>
+  <style>
+    /* Light Theme Variables */
+    :root,
+    html[data-theme="light"] {
+      color-scheme: light;
+      --bg: transparent;
+      --card: #f5f6f8;
+      --border: #d4d7dd;
+      --input-bg: #ffffff;
+      --input-hover: #f9fafb;
+      --option-bg: #ffffff;
+      --text: #1c1e21;
+      --heading: #111315;
+      --muted: #5f6672;
+      --btn-bg: #e8eaef;
+      --btn-hover: #dcdfe6;
+      --spotify: #18b850;
+      --spotify-hover: #1ed760;
+      --spotify-fg: #ffffff;
+      --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235f6672' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+    }
+
+    /* Dark Theme Variables */
+    html[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: transparent;
+      --card: #2b2b2e;
+      --border: #3e3e44;
+      --input-bg: #1e1e21;
+      --input-hover: #242428;
+      --option-bg: #1e1e21;
+      --text: #e8e8ec;
+      --heading: #ffffff;
+      --muted: #9ca0ab;
+      --btn-bg: #38383e;
+      --btn-hover: #45454d;
+      --spotify: #1ed760;
+      --spotify-hover: #27e86c;
+      --spotify-fg: #0b0b0b;
+      --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%239ca0ab' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpolyline points='6 9 12 15 18 9'/%3E%3C/svg%3E");
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 10px 12px 16px;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Ubuntu, sans-serif;
+      font-size: 12px;
+      line-height: 1.4;
+    }
+
+    .section {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      margin-bottom: 10px;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 600;
+      font-size: 12px;
+      margin-bottom: 8px;
+      color: var(--heading);
+    }
+
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+    }
+
+    .badge-ok {
+      background: rgba(30, 215, 96, 0.16);
+      color: var(--spotify);
+      border: 1px solid rgba(30, 215, 96, 0.38);
+    }
+
+    .badge-warn {
+      background: rgba(245, 158, 11, 0.16);
+      color: #d97706;
+      border: 1px solid rgba(245, 158, 11, 0.38);
+    }
+
+    html[data-theme="dark"] .badge-warn {
+      color: #fbbf24;
+    }
+
+    .field {
+      margin-bottom: 8px;
+    }
+
+    .field:last-child {
+      margin-bottom: 0;
+    }
+
+    label {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 4px;
+      font-weight: 500;
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      margin-top: 6px;
+      cursor: pointer;
+      color: var(--text);
+      font-size: 12px;
+    }
+
+    .checkbox-row input[type="checkbox"] {
+      accent-color: var(--spotify);
+      width: 14px;
+      height: 14px;
+      cursor: pointer;
+      margin: 0;
+    }
+
+    .row {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+    }
+
+    select,
+    input[type="text"],
+    input[type="password"] {
+      width: 100%;
+      background-color: var(--input-bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 9px;
+      font-size: 12px;
+      font-family: inherit;
+      outline: none;
+      color-scheme: inherit;
+      transition: border-color 0.15s, background-color 0.15s;
+    }
+
+    select {
+      appearance: none;
+      -webkit-appearance: none;
+      padding-right: 28px;
+      background-image: var(--chevron);
+      background-repeat: no-repeat;
+      background-position: right 8px center;
+      background-size: 12px 12px;
+      cursor: pointer;
+    }
+
+    select:hover,
+    input[type="text"]:hover,
+    input[type="password"]:hover {
+      background-color: var(--input-hover);
+    }
+
+    select option {
+      background-color: var(--option-bg);
+      color: var(--text);
+    }
+
+    select:focus,
+    input:focus {
+      border-color: var(--spotify);
+    }
+
+    button {
+      cursor: pointer;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 12px;
+      font-weight: 600;
+      font-family: inherit;
+      background: var(--btn-bg);
+      color: var(--text);
+      transition: background 0.15s, opacity 0.15s;
+      white-space: nowrap;
+    }
+
+    button:hover {
+      background: var(--btn-hover);
+    }
+
+    .btn-icon {
+      padding: 6px 9px;
+      font-size: 13px;
+      line-height: 1;
+    }
+
+    .btn-spotify {
+      background: var(--spotify);
+      color: var(--spotify-fg);
+      border-color: var(--spotify);
+      width: 100%;
+    }
+
+    .btn-spotify:hover {
+      background: var(--spotify-hover);
+    }
+
+    .btn-danger {
+      background: transparent;
+      color: #e11d48;
+      border-color: rgba(225, 29, 72, 0.45);
+    }
+
+    html[data-theme="dark"] .btn-danger {
+      color: #fb7185;
+    }
+
+    .btn-danger:hover {
+      background: rgba(225, 29, 72, 0.12);
+    }
+
+    .hint {
+      font-size: 11px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+
+    .library-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 8px;
+      margin-top: 8px;
+      font-size: 11px;
+    }
+
+    .playlist-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px;
+      margin-top: 6px;
+      max-height: 76px;
+      overflow-y: auto;
+    }
+
+    .pill {
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 2px 7px;
+      font-size: 10.5px;
+      color: var(--muted);
+    }
+
+    code.copyable {
+      background: var(--input-bg);
+      border: 1px solid var(--border);
+      padding: 1px 5px;
+      border-radius: 4px;
+      color: var(--spotify);
+      cursor: pointer;
+      user-select: all;
+    }
+
+    details {
+      margin-top: 8px;
+      border-top: 1px solid var(--border);
+      padding-top: 6px;
+    }
+
+    summary {
+      cursor: pointer;
+      color: var(--muted);
+      font-size: 11px;
+      user-select: none;
+    }
+
+    summary:hover {
+      color: var(--text);
+    }
+
+    .status-box {
+      border-radius: 6px;
+      padding: 7px 10px;
+      font-size: 11px;
+      display: none;
+      margin-top: 8px;
+      word-break: break-word;
+    }
+
+    .status-ok {
+      display: block;
+      background: rgba(30, 215, 96, 0.13);
+      border: 1px solid rgba(30, 215, 96, 0.38);
+      color: #15803d;
+    }
+
+    html[data-theme="dark"] .status-ok {
+      color: #86efac;
+    }
+
+    .status-error {
+      display: block;
+      background: rgba(225, 29, 72, 0.13);
+      border: 1px solid rgba(225, 29, 72, 0.4);
+      color: #be123c;
+    }
+
+    html[data-theme="dark"] .status-error {
+      color: #fda4af;
+    }
+
+    .status-info {
+      display: block;
+      background: rgba(59, 130, 246, 0.13);
+      border: 1px solid rgba(59, 130, 246, 0.38);
+      color: #1d4ed8;
+    }
+
+    html[data-theme="dark"] .status-info {
+      color: #93c5fd;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 1. MICROPHONE & BUTTON BEHAVIOR -->
+  <div class="section">
+    <div class="section-header">
+      <span>Microphone</span>
+    </div>
+    <div class="field">
+      <label for="micSelect">Mic</label>
+      <div class="row">
+        <select id="micSelect">
+          <option value="default">System Default Microphone</option>
+        </select>
+        <button type="button" class="btn-icon" id="refreshMicsBtn" title="Refresh Microphones">&#x21bb;</button>
+      </div>
+    </div>
+    <div class="field">
+      <label for="recordModeSelect">Activation Mode</label>
+      <select id="recordModeSelect">
+        <option value="hybrid">Hold to Talk (or Quick-Tap = 3 Seconds)</option>
+        <option value="hold">Hold to Talk Only (while pressed)</option>
+        <option value="tap3s">Tap to Record 3 Seconds</option>
+      </select>
+    </div>
+    <label class="checkbox-row">
+      <input type="checkbox" id="continueSimilarCheck" checked />
+      <span>Keep playing similar songs after track ends (Autoplay Radio)</span>
+    </label>
+    <label class="checkbox-row">
+      <input type="checkbox" id="albumArtCheck" checked />
+      <span>Show song / artist cover art on key while playing</span>
+    </label>
+  </div>
+
+  <!-- 2. SPOTIFY API, LIBRARY CACHE & DEVICE SETTINGS -->
+  <div class="section">
+    <div class="section-header">
+      <span>Spotify API &amp; Library</span>
+      <span id="spotifyBadge" class="badge badge-warn">Not Connected</span>
+    </div>
+
+    <div class="field">
+      <label for="clientIdInput">Spotify Client ID (API Key)</label>
+      <input type="text" id="clientIdInput" placeholder="e.g. 4f8b2c1a9d..." autocomplete="off" spellcheck="false" />
+      <div class="hint">
+        Redirect URI in Spotify Dashboard:
+        <code class="copyable" id="copyRedirectCode" title="Click to copy">http://127.0.0.1:8888/callback</code>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="clientSecretInput">Client Secret (Optional with PKCE)</label>
+      <input type="password" id="clientSecretInput" placeholder="Optional" autocomplete="off" />
+    </div>
+
+    <div class="row" style="margin-top: 8px;">
+      <button type="button" class="btn-spotify" id="connectSpotifyBtn">Connect Spotify</button>
+      <button type="button" class="btn-danger" id="disconnectSpotifyBtn" style="display: none;">Disconnect</button>
+    </div>
+
+    <div class="library-bar" id="libraryBar">
+      <span id="librarySummaryText">Playlists &amp; Favorites sync on startup</span>
+      <button type="button" class="btn-icon" id="syncLibraryBtn" title="Re-sync Playlists &amp; Favorites now">&#x21bb;</button>
+    </div>
+    <div id="playlistPills" class="playlist-pills" style="display: none;"></div>
+
+    <div class="field" style="margin-top: 10px;">
+      <label for="deviceSelect">Playback Device</label>
+      <div class="row">
+        <select id="deviceSelect">
+          <option value="active">Active / Auto-Wake Device</option>
+        </select>
+        <button type="button" class="btn-icon" id="refreshDevicesBtn" title="Refresh Spotify Devices">&#x21bb;</button>
+      </div>
+    </div>
+
+    <details>
+      <summary>Advanced: Paste Direct Access / Refresh Token</summary>
+      <div class="field" style="margin-top: 8px;">
+        <label for="directAccessToken">Access Token (Bearer)</label>
+        <input type="password" id="directAccessToken" placeholder="BQD..." autocomplete="off" />
+      </div>
+      <div class="field">
+        <label for="directRefreshToken">Refresh Token (Optional)</label>
+        <input type="password" id="directRefreshToken" placeholder="AQA..." autocomplete="off" />
+      </div>
+      <button type="button" id="verifyTokenBtn" style="width: 100%; margin-top: 4px;">Verify &amp; Save API Token</button>
+    </details>
+  </div>
+
+  <!-- 3. LOCAL WHISPER & QUICK TESTER -->
+  <div class="section">
+    <div class="section-header">
+      <span>Local Whisper (Mixed DE + EN)</span>
+      <span id="modelBadge" class="badge badge-ok">Installed</span>
+    </div>
+
+    <div class="field">
+      <label for="languageSelect">Spoken Language</label>
+      <select id="languageSelect">
+        <option value="auto">Mixed German &amp; English (Auto)</option>
+        <option value="de">German commands + English titles (DE)</option>
+        <option value="en">English commands &amp; titles (EN)</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label for="modelSelect">Whisper Model (On-Demand RAM)</label>
+      <div class="row">
+        <select id="modelSelect">
+          <option value="ggml-small-q5_1.bin">Small Q5 (~550 MB peak — Best DE/EN)</option>
+          <option value="ggml-base-q5_1.bin">Base Q5 (~250 MB peak — Faster)</option>
+          <option value="ggml-tiny-q5_1.bin">Tiny Q5 (~140 MB peak — Ultra-Light)</option>
+        </select>
+        <button type="button" id="downloadModelBtn" style="display: none;">Download</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label for="testCmdInput">Quick Command Test (without Mic)</label>
+      <div class="row">
+        <input type="text" id="testCmdInput" placeholder="e.g. Spiele Songs von beabadoobee" />
+        <button type="button" id="testCmdBtn">Run</button>
+      </div>
+      <div class="hint">
+        Say: <em>"Spiele Songs von {Artist}"</em>, <em>"Spiele {Playlist}"</em>, <em>"Spiele {Song} von {Artist}"</em>, <em>"Pause"</em>, <em>"Weiter"</em>
+      </div>
+    </div>
+  </div>
+
+  <div id="statusBox" class="status-box"></div>
+
+  <script>
+    // --- Automatic Dark / Light Mode Detection (OpenDeck parent frame + SDK colors + system media query) ---
+    function parseRgbLuminance(cssColor) {
+      if (!cssColor) return null;
+      const m = cssColor.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*([\d.]+))?\s*\)/i);
+      if (m) {
+        if (m[4] !== undefined && parseFloat(m[4]) === 0) return null;
+        const r = parseInt(m[1], 10), g = parseInt(m[2], 10), b = parseInt(m[3], 10);
+        return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      }
+      if (cssColor.startsWith("#") && (cssColor.length === 7 || cssColor.length === 4)) {
+        let hex = cssColor.slice(1);
+        if (hex.length === 3) hex = hex.split("").map(c => c + c).join("");
+        const r = parseInt(hex.slice(0, 2), 16);
+        const g = parseInt(hex.slice(2, 4), 16);
+        const b = parseInt(hex.slice(4, 6), 16);
+        return (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+      }
+      return null;
+    }
+
+    function applyTheme(theme) {
+      const root = document.documentElement;
+      root.setAttribute("data-theme", theme);
+      root.style.colorScheme = theme;
+    }
+
+    function detectAndApplyTheme(sdkInfo) {
+      // 1. Check parent OpenDeck window DOM (Tailwind `.dark` class or computed background color)
+      try {
+        if (window.parent && window.parent !== window && window.parent.document) {
+          const pHtml = window.parent.document.documentElement;
+          const pBody = window.parent.document.body;
+          if (pHtml.classList.contains("dark") || (pBody && pBody.classList.contains("dark"))) {
+            applyTheme("dark");
+            return;
+          }
+          if (pHtml.classList.contains("light") || (pBody && pBody.classList.contains("light"))) {
+            applyTheme("light");
+            return;
+          }
+          const bg = window.parent.getComputedStyle(pBody || pHtml).backgroundColor ||
+                     window.parent.getComputedStyle(pHtml).backgroundColor;
+          const lum = parseRgbLuminance(bg);
+          if (lum !== null) {
+            applyTheme(lum < 0.5 ? "dark" : "light");
+            return;
+          }
+        }
+      } catch (_) {}
+
+      // 2. Check Stream Deck / OpenDeck `inInfo.colors` if provided
+      if (sdkInfo && sdkInfo.colors) {
+        const bgCol = sdkInfo.colors.backgroundColor || sdkInfo.colors.buttonPressedBackgroundColor;
+        const lum = parseRgbLuminance(bgCol);
+        if (lum !== null) {
+          applyTheme(lum < 0.5 ? "dark" : "light");
+          return;
+        }
+      }
+
+      // 3. Fallback to OS / WebView `prefers-color-scheme`
+      const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+      applyTheme(prefersDark ? "dark" : "light");
+    }
+
+    detectAndApplyTheme(null);
+    if (window.matchMedia) {
+      const mq = window.matchMedia("(prefers-color-scheme: dark)");
+      if (mq.addEventListener) {
+        mq.addEventListener("change", () => detectAndApplyTheme(null));
+      }
+    }
+    try {
+      if (window.parent && window.parent !== window && window.parent.document) {
+        const obs = new MutationObserver(() => detectAndApplyTheme(null));
+        obs.observe(window.parent.document.documentElement, { attributes: true, attributeFilter: ["class", "style", "data-theme"] });
+      }
+    } catch (_) {}
+
+    // --- OpenDeck WebSocket & Settings State ---
+    let websocket = null;
+    let piUUID = null;
+    let actionContext = null;
+    let actionUUID = "com.nicebrotherlol.spotiplay.voice";
+
+    let settings = {
+      mic: "default",
+      record_mode: "hybrid",
+      language: "auto",
+      whisper_model: "ggml-small-q5_1.bin",
+      show_album_art: true,
+      continue_similar: true,
+      spotify_device_id: "active",
+      spotify_client_id: "",
+      spotify_client_secret: "",
+      spotify_access_token: "",
+      spotify_refresh_token: "",
+      spotify_expires_at: 0,
+      spotify_account_name: "",
+      spotify_redirect_uri: "http://127.0.0.1:8888/callback"
+    };
+
+    const els = {
+      micSelect: document.getElementById("micSelect"),
+      refreshMicsBtn: document.getElementById("refreshMicsBtn"),
+      recordModeSelect: document.getElementById("recordModeSelect"),
+      continueSimilarCheck: document.getElementById("continueSimilarCheck"),
+      albumArtCheck: document.getElementById("albumArtCheck"),
+      spotifyBadge: document.getElementById("spotifyBadge"),
+      clientIdInput: document.getElementById("clientIdInput"),
+      clientSecretInput: document.getElementById("clientSecretInput"),
+      copyRedirectCode: document.getElementById("copyRedirectCode"),
+      connectSpotifyBtn: document.getElementById("connectSpotifyBtn"),
+      disconnectSpotifyBtn: document.getElementById("disconnectSpotifyBtn"),
+      librarySummaryText: document.getElementById("librarySummaryText"),
+      syncLibraryBtn: document.getElementById("syncLibraryBtn"),
+      playlistPills: document.getElementById("playlistPills"),
+      deviceSelect: document.getElementById("deviceSelect"),
+      refreshDevicesBtn: document.getElementById("refreshDevicesBtn"),
+      directAccessToken: document.getElementById("directAccessToken"),
+      directRefreshToken: document.getElementById("directRefreshToken"),
+      verifyTokenBtn: document.getElementById("verifyTokenBtn"),
+      languageSelect: document.getElementById("languageSelect"),
+      modelSelect: document.getElementById("modelSelect"),
+      modelBadge: document.getElementById("modelBadge"),
+      downloadModelBtn: document.getElementById("downloadModelBtn"),
+      testCmdInput: document.getElementById("testCmdInput"),
+      testCmdBtn: document.getElementById("testCmdBtn"),
+      statusBox: document.getElementById("statusBox")
+    };
+
+    function showStatus(level, message) {
+      if (!message) {
+        els.statusBox.className = "status-box";
+        els.statusBox.textContent = "";
+        return;
+      }
+      els.statusBox.className = "status-box status-" + (level || "info");
+      els.statusBox.textContent = message;
+    }
+
+    function sendWS(payload) {
+      if (websocket && websocket.readyState === WebSocket.OPEN) {
+        websocket.send(JSON.stringify(payload));
+      }
+    }
+
+    function targetContext() {
+      return actionContext || piUUID;
+    }
+
+    function saveSettings() {
+      sendWS({
+        event: "setSettings",
+        context: targetContext(),
+        payload: settings
+      });
+    }
+
+    function sendToPlugin(payload) {
+      sendWS({
+        action: actionUUID,
+        event: "sendToPlugin",
+        context: targetContext(),
+        payload: payload
+      });
+    }
+
+    function applySettingsToForm() {
+      els.recordModeSelect.value = settings.record_mode || "hybrid";
+      els.continueSimilarCheck.checked = settings.continue_similar !== false;
+      els.albumArtCheck.checked = settings.show_album_art !== false;
+      els.languageSelect.value = settings.language || "auto";
+      els.modelSelect.value = settings.whisper_model || "ggml-small-q5_1.bin";
+      els.clientIdInput.value = settings.spotify_client_id || "";
+      els.clientSecretInput.value = settings.spotify_client_secret || "";
+      els.directAccessToken.value = settings.spotify_access_token || "";
+      els.directRefreshToken.value = settings.spotify_refresh_token || "";
+
+      if (settings.mic) {
+        const exists = Array.from(els.micSelect.options).some(o => o.value === settings.mic);
+        if (!exists) {
+          const opt = document.createElement("option");
+          opt.value = settings.mic;
+          opt.textContent = settings.mic;
+          els.micSelect.appendChild(opt);
+        }
+        els.micSelect.value = settings.mic;
+      }
+
+      if (settings.spotify_device_id) {
+        const exists = Array.from(els.deviceSelect.options).some(o => o.value === settings.spotify_device_id);
+        if (!exists && settings.spotify_device_id !== "active") {
+          const opt = document.createElement("option");
+          opt.value = settings.spotify_device_id;
+          opt.textContent = "Saved Device (" + settings.spotify_device_id.slice(0, 8) + "…)";
+          els.deviceSelect.appendChild(opt);
+        }
+        els.deviceSelect.value = settings.spotify_device_id;
+      }
+
+      const isConnected = Boolean(
+        (settings.spotify_access_token && settings.spotify_access_token.trim()) ||
+        (settings.spotify_refresh_token && settings.spotify_client_id)
+      );
+      updateSpotifyBadge(isConnected, settings.spotify_account_name);
+    }
+
+    function updateSpotifyBadge(connected, accountName) {
+      if (connected) {
+        els.spotifyBadge.className = "badge badge-ok";
+        els.spotifyBadge.textContent = accountName ? ("Connected: " + accountName) : "Connected";
+        els.connectSpotifyBtn.textContent = "Reconnect Spotify";
+        els.disconnectSpotifyBtn.style.display = "inline-block";
+      } else {
+        els.spotifyBadge.className = "badge badge-warn";
+        els.spotifyBadge.textContent = "Not Connected";
+        els.connectSpotifyBtn.textContent = "Connect Spotify";
+        els.disconnectSpotifyBtn.style.display = "none";
+      }
+    }
+
+    function updateLibrarySummary(playlists, favArtistsCount, favTracksCount, missingScopes, connected) {
+      const plCount = (playlists || []).length;
+      const artCount = favArtistsCount || 0;
+      const trCount = favTracksCount || 0;
+
+      if (!connected) {
+        els.librarySummaryText.textContent = "Connect Spotify to load your playlists & favorites";
+        els.playlistPills.style.display = "none";
+        return;
+      }
+
+      if (missingScopes && plCount === 0 && artCount === 0) {
+        els.librarySummaryText.textContent = "Click 'Reconnect Spotify' once to enable Playlists & Favorites";
+        els.playlistPills.style.display = "none";
+        return;
+      }
+
+      els.librarySummaryText.textContent =
+        plCount + " playlists • " + artCount + " fav artists • " + trCount + " fav songs";
+
+      els.playlistPills.innerHTML = "";
+      if (plCount > 0) {
+        playlists.slice(0, 18).forEach(name => {
+          const span = document.createElement("span");
+          span.className = "pill";
+          span.textContent = name;
+          span.title = "Say: Spiele " + name;
+          els.playlistPills.appendChild(span);
+        });
+        els.playlistPills.style.display = "flex";
+      } else {
+        els.playlistPills.style.display = "none";
+      }
+    }
+
+    function populateMics(mics) {
+      const current = settings.mic || "default";
+      els.micSelect.innerHTML = "";
+      (mics || [{ id: "default", label: "System Default Microphone" }]).forEach(m => {
+        const opt = document.createElement("option");
+        opt.value = m.id;
+        opt.textContent = m.label;
+        els.micSelect.appendChild(opt);
+      });
+      if (!Array.from(els.micSelect.options).some(o => o.value === current)) {
+        const custom = document.createElement("option");
+        custom.value = current;
+        custom.textContent = current + " (disconnected)";
+        els.micSelect.appendChild(custom);
+      }
+      els.micSelect.value = current;
+    }
+
+    function populateDevices(devices) {
+      const current = settings.spotify_device_id || "active";
+      els.deviceSelect.innerHTML = "";
+
+      const autoOpt = document.createElement("option");
+      autoOpt.value = "active";
+      autoOpt.textContent = "Active / Auto-Wake Device";
+      els.deviceSelect.appendChild(autoOpt);
+
+      (devices || []).forEach(d => {
+        const opt = document.createElement("option");
+        opt.value = d.id;
+        opt.textContent = d.name + " (" + d.device_type + (d.is_active ? " • Active" : "") + ")";
+        els.deviceSelect.appendChild(opt);
+      });
+
+      if (current !== "active" && !Array.from(els.deviceSelect.options).some(o => o.value === current)) {
+        const saved = document.createElement("option");
+        saved.value = current;
+        saved.textContent = "Saved Device (currently offline)";
+        els.deviceSelect.appendChild(saved);
+      }
+      els.deviceSelect.value = current;
+    }
+
+    function updateModelStatus(ready) {
+      if (ready) {
+        els.modelBadge.className = "badge badge-ok";
+        els.modelBadge.textContent = "Installed";
+        els.downloadModelBtn.style.display = "none";
+      } else {
+        els.modelBadge.className = "badge badge-warn";
+        els.modelBadge.textContent = "Missing";
+        els.downloadModelBtn.style.display = "inline-block";
+      }
+    }
+
+    // Event Listeners
+    els.micSelect.addEventListener("change", () => {
+      settings.mic = els.micSelect.value;
+      saveSettings();
+    });
+
+    els.refreshMicsBtn.addEventListener("click", () => {
+      sendToPlugin({ cmd: "refreshMics" });
+    });
+
+    els.recordModeSelect.addEventListener("change", () => {
+      settings.record_mode = els.recordModeSelect.value;
+      saveSettings();
+    });
+
+    els.continueSimilarCheck.addEventListener("change", () => {
+      settings.continue_similar = els.continueSimilarCheck.checked;
+      saveSettings();
+    });
+
+    els.albumArtCheck.addEventListener("change", () => {
+      settings.show_album_art = els.albumArtCheck.checked;
+      saveSettings();
+    });
+
+    els.clientIdInput.addEventListener("change", () => {
+      settings.spotify_client_id = els.clientIdInput.value.trim();
+      saveSettings();
+    });
+
+    els.clientSecretInput.addEventListener("change", () => {
+      settings.spotify_client_secret = els.clientSecretInput.value.trim();
+      saveSettings();
+    });
+
+    els.copyRedirectCode.addEventListener("click", () => {
+      navigator.clipboard && navigator.clipboard.writeText("http://127.0.0.1:8888/callback");
+      showStatus("info", "Copied Redirect URI: http://127.0.0.1:8888/callback");
+    });
+
+    els.connectSpotifyBtn.addEventListener("click", () => {
+      settings.spotify_client_id = els.clientIdInput.value.trim();
+      settings.spotify_client_secret = els.clientSecretInput.value.trim();
+      if (!settings.spotify_client_id) {
+        showStatus("error", "Please enter your Spotify Client ID first.");
+        els.clientIdInput.focus();
+        return;
+      }
+      saveSettings();
+      sendToPlugin({
+        cmd: "connectSpotify",
+        client_id: settings.spotify_client_id,
+        client_secret: settings.spotify_client_secret,
+        redirect_uri: "http://127.0.0.1:8888/callback"
+      });
+    });
+
+    els.disconnectSpotifyBtn.addEventListener("click", () => {
+      settings.spotify_access_token = "";
+      settings.spotify_refresh_token = "";
+      settings.spotify_account_name = "";
+      settings.spotify_expires_at = 0;
+      saveSettings();
+      sendToPlugin({ cmd: "disconnectSpotify" });
+    });
+
+    els.syncLibraryBtn.addEventListener("click", () => {
+      sendToPlugin({ cmd: "syncLibrary" });
+    });
+
+    els.deviceSelect.addEventListener("change", () => {
+      settings.spotify_device_id = els.deviceSelect.value;
+      saveSettings();
+    });
+
+    els.refreshDevicesBtn.addEventListener("click", () => {
+      sendToPlugin({ cmd: "refreshDevices" });
+    });
+
+    els.verifyTokenBtn.addEventListener("click", () => {
+      settings.spotify_access_token = els.directAccessToken.value.trim();
+      settings.spotify_refresh_token = els.directRefreshToken.value.trim();
+      settings.spotify_client_id = els.clientIdInput.value.trim();
+      saveSettings();
+      sendToPlugin({
+        cmd: "verifyDirectToken",
+        access_token: settings.spotify_access_token,
+        refresh_token: settings.spotify_refresh_token,
+        client_id: settings.spotify_client_id
+      });
+    });
+
+    els.languageSelect.addEventListener("change", () => {
+      settings.language = els.languageSelect.value;
+      saveSettings();
+    });
+
+    els.modelSelect.addEventListener("change", () => {
+      settings.whisper_model = els.modelSelect.value;
+      saveSettings();
+      sendToPlugin({ cmd: "init" });
+    });
+
+    els.downloadModelBtn.addEventListener("click", () => {
+      sendToPlugin({
+        cmd: "downloadModel",
+        model: els.modelSelect.value
+      });
+    });
+
+    function runTestCommand() {
+      const txt = els.testCmdInput.value.trim();
+      if (!txt) return;
+      showStatus("info", "Running: \"" + txt + "\"...");
+      sendToPlugin({ cmd: "testCommand", text: txt });
+    }
+
+    els.testCmdBtn.addEventListener("click", runTestCommand);
+    els.testCmdInput.addEventListener("keydown", (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        runTestCommand();
+      }
+    });
+
+    // OpenDeck / Stream Deck Property Inspector Entry Point
+    window.connectElgatoStreamDeckSocket = function (
+      inPort,
+      inPropertyInspectorUUID,
+      inRegisterEvent,
+      inInfo,
+      inActionInfo
+    ) {
+      piUUID = inPropertyInspectorUUID;
+      const sdkInfo = typeof inInfo === "string" ? JSON.parse(inInfo) : (inInfo || {});
+      detectAndApplyTheme(sdkInfo);
+
+      const actionInfo = typeof inActionInfo === "string" ? JSON.parse(inActionInfo) : (inActionInfo || {});
+      actionUUID = actionInfo.action || actionUUID;
+      actionContext = actionInfo.context || null;
+
+      if (actionInfo.payload && actionInfo.payload.settings) {
+        settings = Object.assign({}, settings, actionInfo.payload.settings);
+      }
+      applySettingsToForm();
+
+      websocket = new WebSocket("ws://127.0.0.1:" + inPort);
+
+      websocket.onopen = function () {
+        sendWS({
+          event: inRegisterEvent,
+          uuid: inPropertyInspectorUUID
+        });
+        sendWS({
+          event: "getSettings",
+          context: targetContext()
+        });
+        sendToPlugin({ cmd: "init" });
+      };
+
+      websocket.onmessage = function (evt) {
+        let msg;
+        try {
+          msg = JSON.parse(evt.data);
+        } catch (_) {
+          return;
+        }
+
+        if (msg.event === "didReceiveSettings" && msg.payload && msg.payload.settings) {
+          settings = Object.assign({}, settings, msg.payload.settings);
+          applySettingsToForm();
+        } else if (msg.event === "sendToPropertyInspector" && msg.payload) {
+          const p = msg.payload;
+          if (p.type === "state") {
+            if (p.settings) {
+              settings = Object.assign({}, settings, p.settings);
+            }
+            if (p.mics) populateMics(p.mics);
+            if (p.devices) populateDevices(p.devices);
+            if (typeof p.model_ready === "boolean") updateModelStatus(p.model_ready);
+            applySettingsToForm();
+            const isConn = typeof p.connected === "boolean" ? p.connected : false;
+            updateSpotifyBadge(isConn, p.account_name || settings.spotify_account_name);
+            updateLibrarySummary(
+              p.playlists,
+              p.fav_artists_count,
+              p.fav_tracks_count,
+              p.missing_scopes_hint,
+              isConn
+            );
+          } else if (p.type === "status") {
+            showStatus(p.level, p.message);
+          }
+        }
+      };
+    };
+  </script>
+</body>
+</html>

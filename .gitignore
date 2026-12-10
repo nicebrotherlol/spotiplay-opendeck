@@ -1,0 +1,24 @@
+# Rust build output
+/target/
+
+# Packaged OpenDeck plugin bundle (includes ~182 MB Whisper model)
+*.streamDeckPlugin
+
+# Compiled native binaries inside plugin bundle (built via ./build_and_package.sh)
+plugin/*.sdPlugin/spotiplay-opendeck
+plugin/*.sdPlugin/whisper-cli
+
+# Whisper ggml model weights & temp downloads
+plugin/*.sdPlugin/models/*.bin
+plugin/*.sdPlugin/models/*.part
+
+# Runtime Spotify user library cache & temp audio
+plugin/*.sdPlugin/library_cache.json
+library_cache.json
+*.wav
+
+# Local environment / secrets
+.env
+.env.*
+*.key
+*.pem

@@ -1,0 +1,37 @@
+{
+  "SDKVersion": 2,
+  "Author": "nicebrotherlol",
+  "Name": "Spotiplay",
+  "Description": "Hold or tap to say a song in German or English and play it on your Spotify device.",
+  "Category": "Spotiplay",
+  "CategoryIcon": "assets/category",
+  "Icon": "assets/icon",
+  "Version": "1.0.0",
+  "CodePath": "spotiplay-opendeck",
+  "CodePathLin": "spotiplay-opendeck",
+  "PropertyInspectorPath": "ui/inspector.html",
+  "OS": [
+    {
+      "Platform": "linux"
+    }
+  ],
+  "Actions": [
+    {
+      "UUID": "com.nicebrotherlol.spotiplay.voice",
+      "Name": "Voice Play",
+      "Icon": "assets/action",
+      "Tooltip": "Hold (or quick-tap for 3s) and say 'Spiele {Song} von {Artist}' or 'Play {Song}'",
+      "PropertyInspectorPath": "ui/inspector.html",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "assets/action",
+          "TitleAlignment": "bottom",
+          "FontSize": "10"
+        }
+      ]
+    }
+  ]
+}
