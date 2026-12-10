@@ -2,8 +2,12 @@
 
 Low-RAM, local-Whisper (mixed German & English) voice-to-Spotify plugin for **OpenDeck** built in Rust.
 
+> [!IMPORTANT]
+> Since this project uses the Spotify-API, Spotify premium is **<u>required</u>**
+
 ## Key Features
-- **Ultra-Low RAM:** ~4.5 MB idle RAM; Whisper (`ggml-small-q5_1.bin`) runs on demand (~550 MB peak for <1s) and immediately frees 100% of its memory back to Linux.
+- **Low RAM:** ~4.5 MB idle RAM; Whisper (`ggml-small-q5_1.bin`) runs on demand (~550 MB peak for <1s) and immediately frees 100% of its memory back to Linux.
+- **Language:** Supports both German and English. Standalone or mixed.
 - **Continuous Similar-Songs Autoplay Radio:** Single-track requests automatically build a ~28-track radio queue of similar songs & collaborating/era artists so music keeps playing naturally instead of stopping after one song.
 - **Startup Playlist & Favorites Sync:** Fetches your Spotify Playlists, Top/Followed Artists, and Top/Liked Songs **once on plugin startup** and writes `library_cache.json` fresh each restart:
   - Say *"Spiele {Playlist-Name}"* or *"Spiele meine Playlist {Playlist-Name}"* to play any of your playlists.
@@ -17,9 +21,16 @@ Low-RAM, local-Whisper (mixed German & English) voice-to-Spotify plugin for **Op
 ## Build from Source
 Requirements: `cargo` (Rust), `cmake`, `g++`, `python3`, `curl`, and PulseAudio/PipeWire (`pactl` / `parecord`) or ALSA (`arecord`).
 
-```bash
-./build_and_package.sh
-```
+1. Clone this repo:
+   ```bash
+   git clone https://github.com/nicebrotherlol/spotiplay-opendeck.git
+   cd spotiplay-opendeck
+   ```
+2. Build and package the plugin:
+   ```bash
+   ./build_and_package.sh
+   ```
+
 This compiles `whisper-cli` (if not present), downloads `ggml-small-q5_1.bin` (if not present), compiles `spotiplay-opendeck`, and outputs `com.nicebrotherlol.spotiplay.streamDeckPlugin`.
 
 ## Installation & Setup in OpenDeck
