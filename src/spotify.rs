@@ -45,6 +45,7 @@ pub struct MatchedTrack {
     pub name: String,
     pub artist: String,
     pub secondary_artists: Vec<String>,
+    #[allow(dead_code)]
     pub release_year: Option<u16>,
     pub album_art_url: Option<String>,
 }
@@ -1277,69 +1278,135 @@ pub async fn play_track_on_device(
     Ok(total)
 }
 
+/// Builds a ~28-song continuous queue with:
+/// - **0% Title Matching** (never searches song titles or loose text words)
+/// - **50% Same Artist** (clean songs from the artist's catalog + user's favorites by that artist)
+/// - **40% Playlist Neighbors** (co-artists who share the user's own playlists with this artist)
+/// - **10% Features** (`feat.` collaborators discovered from the main artist's top 20 songs, both collabs & solo songs)
+/// - **If there are NO features:** **50% Same Artist / 50% Playlist Neighbors**!
 async fn build_similar_radio_queue(
     http: &Client,
     access_token: &str,
     seed: &MatchedTrack,
     library: &UserLibraryCache,
 ) -> Vec<String> {
-    let q_vibe = format!("{} {}", seed.name, seed.artist);
-    let q_same_artist = format!("artist:{}", seed.artist);
-    let q_related = if let Some(collab) = seed.secondary_artists.first() {
-        format!("artist:{}", collab)
-    } else if let Some(yr) = seed.release_year {
-        // Combine artist vibe with era window for authentic period/genre co-matches
-        let y_start = yr.saturating_sub(3);
-        let y_end = yr.saturating_add(3);
-        format!("{} year:{}-{}", seed.artist, y_start, y_end)
-    } else {
-        seed.artist.clone()
-    };
-    let q_related_offset = if seed.secondary_artists.is_empty() && seed.release_year.is_none() {
-        10
-    } else {
-        0
-    };
+    let q_exact_artist = format!("artist:\"{}\"", seed.artist);
 
-    // Run 3 lightweight search queries in parallel (~150-200ms wall-clock total)
-    let (vibe_res, artist_res, related_res) = tokio::join!(
-        run_spotify_search(http, access_token, &q_vibe, 10, 0),
-        run_spotify_search(http, access_token, &q_same_artist, 10, 0),
-        run_spotify_search(http, access_token, &q_related, 10, q_related_offset),
+    // 1. Fetch the main artist's top 20 tracks in parallel (for 50% Same Artist pool + top-20 `feat.` discovery)
+    let (p0, p1) = tokio::join!(
+        run_spotify_search(http, access_token, &q_exact_artist, 10, 0),
+        run_spotify_search(http, access_token, &q_exact_artist, 10, 10),
     );
 
-    let artist_tracks_raw = artist_res.unwrap_or_default();
+    let mut artist_tracks_raw: Vec<TrackItem> = Vec::new();
+    for page in [p0, p1] {
+        if let Ok(items) = page {
+            artist_tracks_raw.extend(items);
+        }
+    }
+    if artist_tracks_raw.is_empty() {
+        let q_unquoted = format!("artist:{}", seed.artist);
+        let (u0, u1) = tokio::join!(
+            run_spotify_search(http, access_token, &q_unquoted, 10, 0),
+            run_spotify_search(http, access_token, &q_unquoted, 10, 10),
+        );
+        if let Ok(items) = u0 {
+            artist_tracks_raw.extend(items);
+        }
+        if let Ok(items) = u1 {
+            artist_tracks_raw.extend(items);
+        }
+    }
 
-    // Discover collaborating / featured artists from `artist`'s top tracks
-    let mut discovered_collabs: Vec<String> = seed.secondary_artists.clone();
-    for tr in &artist_tracks_raw {
+    // Strictly keep only tracks that actually list `seed.artist` in `artists` (0% title/word noise!)
+    artist_tracks_raw.retain(|tr| {
+        tr.artists
+            .iter()
+            .any(|a| a.name.trim().eq_ignore_ascii_case(&seed.artist))
+    });
+
+    // 2. Discover `feat.` / collaborating artists from the main artist's TOP 20 songs (+ seed track features)
+    let mut collab_counts: std::collections::HashMap<String, (String, usize)> =
+        std::collections::HashMap::new();
+    for sec in &seed.secondary_artists {
+        let trimmed = sec.trim();
+        if !trimmed.is_empty() && !trimmed.eq_ignore_ascii_case(&seed.artist) {
+            let entry = collab_counts
+                .entry(trimmed.to_lowercase())
+                .or_insert_with(|| (trimmed.to_string(), 0));
+            entry.1 += 2;
+        }
+    }
+    for tr in artist_tracks_raw.iter().take(20) {
         for art in &tr.artists {
             let aname = art.name.trim();
-            if !aname.is_empty()
-                && !aname.eq_ignore_ascii_case(&seed.artist)
-                && !discovered_collabs.iter().any(|c| c.eq_ignore_ascii_case(aname))
-            {
-                discovered_collabs.push(aname.to_string());
+            if !aname.is_empty() && !aname.eq_ignore_ascii_case(&seed.artist) {
+                let entry = collab_counts
+                    .entry(aname.to_lowercase())
+                    .or_insert_with(|| (aname.to_string(), 0));
+                entry.1 += 1;
             }
         }
     }
 
-    // Optional fast follow-up for a newly discovered collaborator so other-artist variety is rich
-    let extra_collab_tracks = if let Some(collab) = discovered_collabs
-        .iter()
-        .find(|c| Some(*c) != seed.secondary_artists.first())
-    {
-        let q_c = format!("artist:{}", collab);
-        run_spotify_search(http, access_token, &q_c, 8, 0)
+    let mut ranked_collabs: Vec<(String, usize)> = collab_counts.into_values().collect();
+    ranked_collabs.sort_by(|a, b| b.1.cmp(&a.1));
+
+    // Up to 3 `feat.` artists for the 10% Feature pool
+    let feature_artists: Vec<String> = ranked_collabs
+        .into_iter()
+        .take(3)
+        .map(|(name, _)| name)
+        .collect();
+
+    // Up to 5 Playlist Neighbor artists for the 40% (or 50% when no features) Neighbor pool
+    let mut neighbor_artists: Vec<String> = Vec::new();
+    for neighbor in library.playlist_co_artists(&seed.artist) {
+        if neighbor_artists.len() >= 5 {
+            break;
+        }
+        if !neighbor.eq_ignore_ascii_case(&seed.artist)
+            && !feature_artists.iter().any(|f| f.eq_ignore_ascii_case(&neighbor))
+            && !neighbor_artists.iter().any(|n| n.eq_ignore_ascii_case(&neighbor))
+        {
+            neighbor_artists.push(neighbor);
+        }
+    }
+
+    // 3. Fetch top tracks for both `neighbor_artists` and `feature_artists` in parallel!
+    let fetch_verified_artist_tracks = |artist_name: String, limit: u8| async move {
+        let q = format!("artist:\"{}\"", artist_name);
+        let mut items = run_spotify_search(http, access_token, &q, limit, 0)
             .await
-            .unwrap_or_default()
-    } else {
-        // Fallback: free-text artist vibe at offset 10 surfaces Spotify's co-searched similar artists
-        run_spotify_search(http, access_token, &seed.artist, 10, 10)
-            .await
-            .unwrap_or_default()
+            .unwrap_or_default();
+        if items.is_empty() {
+            let q2 = format!("artist:{}", artist_name);
+            items = run_spotify_search(http, access_token, &q2, limit, 0)
+                .await
+                .unwrap_or_default();
+        }
+        items.retain(|tr| {
+            tr.artists
+                .iter()
+                .any(|a| a.name.trim().eq_ignore_ascii_case(&artist_name))
+        });
+        items
     };
 
+    let neighbor_futs = neighbor_artists
+        .iter()
+        .map(|na| fetch_verified_artist_tracks(na.clone(), 10));
+    let feature_futs = feature_artists
+        .iter()
+        .map(|fa| fetch_verified_artist_tracks(fa.clone(), 8));
+
+    let (neighbor_results, feature_results) = tokio::join!(
+        futures_util::future::join_all(neighbor_futs),
+        futures_util::future::join_all(feature_futs),
+    );
+
+    // 4. Clean track filter & 3-pool assignment (`same_artist_pool`, `neighbor_pool`, `feature_pool`)
+    let seed_lower = seed.name.to_lowercase();
     let seed_base_norm = normalize_for_match(strip_remaster_suffix(&seed.name));
     let seed_base_phon = phonetic_normalize(strip_remaster_suffix(&seed.name));
 
@@ -1350,14 +1417,8 @@ async fn build_similar_radio_queue(
         seen_titles.insert(seed_base_norm.clone());
     }
 
-    let mut other_artist_pool: Vec<String> = Vec::new();
-    let mut same_artist_pool: Vec<String> = Vec::new();
-
-    let mut consider_track = |tr: TrackItem| {
-        if !seen_uris.insert(tr.uri.clone()) {
-            return;
-        }
-        let lower_name = tr.name.to_lowercase();
+    let is_clean_song = |track_name: &str, seen_titles: &mut HashSet<String>| -> bool {
+        let lower_name = track_name.to_lowercase();
         for junk in [
             "karaoke",
             "tribute",
@@ -1367,97 +1428,206 @@ async fn build_similar_radio_queue(
             "lullaby",
             "ringtone",
             "commentary",
+            "skit",
+            "interlude",
         ] {
-            if lower_name.contains(junk) {
-                return;
+            if lower_name.contains(junk) && !seed_lower.contains(junk) {
+                return false;
             }
         }
-
-        let tr_base_norm = normalize_for_match(strip_remaster_suffix(&tr.name));
-        let tr_base_phon = phonetic_normalize(strip_remaster_suffix(&tr.name));
-        if tr_base_norm.is_empty() {
-            return;
+        for variant in ["live at", "live in", "live from", "sped up", "slowed", "demo", "acoustic"] {
+            if lower_name.contains(variant) && !seed_lower.contains(variant) {
+                return false;
+            }
         }
-        // Prevent playing covers, remasters, or remixes of the exact seed song right after it
+        if (lower_name == "intro" || lower_name == "outro" || lower_name.ends_with(" - intro") || lower_name.ends_with(" - outro"))
+            && !seed_lower.contains("intro")
+            && !seed_lower.contains("outro")
+        {
+            return false;
+        }
+
+        let tr_base_norm = normalize_for_match(strip_remaster_suffix(track_name));
+        let tr_base_phon = phonetic_normalize(strip_remaster_suffix(track_name));
+        if tr_base_norm.is_empty() {
+            return false;
+        }
         if (!seed_base_norm.is_empty() && str_similarity(&tr_base_norm, &seed_base_norm) >= 0.86)
             || (!seed_base_phon.is_empty() && tr_base_phon == seed_base_phon)
         {
-            return;
+            return false;
         }
-        if !seen_titles.insert(tr_base_norm) {
-            return;
-        }
-
-        let is_same_primary = tr
-            .artists
-            .first()
-            .map(|a| a.name.eq_ignore_ascii_case(&seed.artist))
-            .unwrap_or(false);
-
-        if is_same_primary {
-            same_artist_pool.push(tr.uri);
-        } else {
-            other_artist_pool.push(tr.uri);
-        }
+        seen_titles.insert(tr_base_norm)
     };
 
-    for tr in vibe_res.unwrap_or_default() {
-        consider_track(tr);
-    }
-    for tr in related_res.unwrap_or_default() {
-        consider_track(tr);
-    }
-    for tr in extra_collab_tracks {
-        consider_track(tr);
-    }
+    let mut same_artist_pool: Vec<String> = Vec::new();
+    let mut neighbor_pool: Vec<String> = Vec::new();
+    let mut feature_pool: Vec<String> = Vec::new();
+
+    let mut collab_with_main_pool: Vec<String> = Vec::new();
     for tr in artist_tracks_raw {
-        consider_track(tr);
+        if !seen_uris.insert(tr.uri.clone()) {
+            continue;
+        }
+        if !is_clean_song(&tr.name, &mut seen_titles) {
+            continue;
+        }
+        let has_feature = tr
+            .artists
+            .iter()
+            .any(|a| !a.name.trim().is_empty() && !a.name.trim().eq_ignore_ascii_case(&seed.artist));
+        if has_feature {
+            collab_with_main_pool.push(tr.uri);
+        } else {
+            same_artist_pool.push(tr.uri);
+        }
     }
 
-    // Blend in any cached favorite tracks by the seed artist or discovered collaborators
-    for fav in &library.favorite_tracks {
-        let matches_circle = fav.artist.eq_ignore_ascii_case(&seed.artist)
-            || discovered_collabs
-                .iter()
-                .any(|c| c.eq_ignore_ascii_case(&fav.artist));
-        if matches_circle && seen_uris.insert(fav.uri.clone()) {
-            let fav_base = normalize_for_match(strip_remaster_suffix(&fav.name));
-            if fav_base != seed_base_norm && seen_titles.insert(fav_base) {
-                if fav.artist.eq_ignore_ascii_case(&seed.artist) {
-                    same_artist_pool.push(fav.uri.clone());
-                } else {
-                    other_artist_pool.push(fav.uri.clone());
-                }
+    // Round-robin clean tracks across Playlist Neighbors so multiple neighbors share the 40%/50% pool evenly
+    let max_per_neighbor = 6usize;
+    let mut per_neighbor_clean: Vec<Vec<String>> = Vec::new();
+    for items in neighbor_results {
+        let mut clean_uris = Vec::new();
+        for tr in items {
+            if clean_uris.len() >= max_per_neighbor {
+                break;
+            }
+            if seen_uris.insert(tr.uri.clone()) && is_clean_song(&tr.name, &mut seen_titles) {
+                clean_uris.push(tr.uri);
+            }
+        }
+        if !clean_uris.is_empty() {
+            per_neighbor_clean.push(clean_uris);
+        }
+    }
+    for round in 0..max_per_neighbor {
+        for list in &per_neighbor_clean {
+            if let Some(uri) = list.get(round) {
+                neighbor_pool.push(uri.clone());
             }
         }
     }
 
-    // Lightly shuffle both pools so playing the same song twice creates a fresh radio mix each time
+    // Round-robin clean tracks across `feat.` Collaborators (both their solo songs & collabs with main artist)
+    let max_per_feat = 4usize;
+    let mut per_feat_clean: Vec<Vec<String>> = Vec::new();
+    for items in feature_results {
+        let mut clean_uris = Vec::new();
+        for tr in items {
+            if clean_uris.len() >= max_per_feat {
+                break;
+            }
+            if seen_uris.insert(tr.uri.clone()) && is_clean_song(&tr.name, &mut seen_titles) {
+                clean_uris.push(tr.uri);
+            }
+        }
+        if !clean_uris.is_empty() {
+            per_feat_clean.push(clean_uris);
+        }
+    }
+    for round in 0..max_per_feat {
+        for list in &per_feat_clean {
+            if let Some(uri) = list.get(round) {
+                feature_pool.push(uri.clone());
+            }
+        }
+    }
+    for uri in collab_with_main_pool {
+        feature_pool.push(uri);
+    }
+
+    // Include cached favorite tracks matching any of the 3 pools
+    for fav in &library.favorite_tracks {
+        if fav.artist.eq_ignore_ascii_case(&seed.artist) {
+            if seen_uris.insert(fav.uri.clone()) && is_clean_song(&fav.name, &mut seen_titles) {
+                same_artist_pool.push(fav.uri.clone());
+            }
+        } else if neighbor_artists.iter().any(|n| n.eq_ignore_ascii_case(&fav.artist)) {
+            if seen_uris.insert(fav.uri.clone()) && is_clean_song(&fav.name, &mut seen_titles) {
+                neighbor_pool.push(fav.uri.clone());
+            }
+        } else if feature_artists.iter().any(|f| f.eq_ignore_ascii_case(&fav.artist)) {
+            if seen_uris.insert(fav.uri.clone()) && is_clean_song(&fav.name, &mut seen_titles) {
+                feature_pool.push(fav.uri.clone());
+            }
+        }
+    }
+
     {
         let mut rng = rand::thread_rng();
-        other_artist_pool.shuffle(&mut rng);
         same_artist_pool.shuffle(&mut rng);
+        neighbor_pool.shuffle(&mut rng);
+        feature_pool.shuffle(&mut rng);
     }
 
-    // Interleave ~2 similar/related-artist tracks for every ~1 same-artist track (up to 28 tracks total)
-    let mut queue = Vec::with_capacity(28);
-    queue.push(seed.uri.clone());
+    mix_50_40_10_randomized(seed.uri.clone(), same_artist_pool, neighbor_pool, feature_pool, 28)
+}
 
-    let mut oi = 0usize;
-    let mut si = 0usize;
-    while queue.len() < 28 && (oi < other_artist_pool.len() || si < same_artist_pool.len()) {
-        for _ in 0..2 {
-            if oi < other_artist_pool.len() && queue.len() < 28 {
-                queue.push(other_artist_pool[oi].clone());
-                oi += 1;
-            }
-        }
-        if si < same_artist_pool.len() && queue.len() < 28 {
-            queue.push(same_artist_pool[si].clone());
-            si += 1;
+/// Selects follow-up tracks matching the exact target percentages:
+/// - **50% Same Artist / 40% Playlist Neighbors / 10% Features**
+/// - **50% Same Artist / 50% Playlist Neighbors** when `feature_pool` is empty
+/// and then **randomly shuffles** the entire follow-up queue (keeping `seed_uri` at index 0)
+/// so playback order feels organic (allowing natural streaks of 2–3 songs) rather than alternating predictably.
+fn mix_50_40_10_randomized(
+    seed_uri: String,
+    same_pool: Vec<String>,
+    neighbor_pool: Vec<String>,
+    feature_pool: Vec<String>,
+    max_total: usize,
+) -> Vec<String> {
+    if max_total <= 1 {
+        return vec![seed_uri];
+    }
+    let follow_budget = max_total - 1;
+
+    let want_same = ((follow_budget as f32) * 0.50).round() as usize;
+    let want_feat = if feature_pool.is_empty() {
+        0
+    } else {
+        (((follow_budget as f32) * 0.10).round() as usize).max(1)
+    };
+    let want_neigh = follow_budget.saturating_sub(want_same + want_feat);
+
+    // 1. Take Features first; any unused feature quota rolls straight into Playlist Neighbors (making 40%+10% -> 50%)
+    let feat_take = want_feat.min(feature_pool.len());
+    let feat_shortfall = want_feat - feat_take;
+
+    // 2. Take Playlist Neighbors (including any unused feature quota); shortfall rolls into Same Artist
+    let target_neigh = want_neigh + feat_shortfall;
+    let neigh_take = target_neigh.min(neighbor_pool.len());
+    let neigh_shortfall = target_neigh - neigh_take;
+
+    // 3. Take Same Artist (including any neighbor shortfall)
+    let target_same = want_same + neigh_shortfall;
+    let same_take = target_same.min(same_pool.len());
+
+    let mut follow_up = Vec::with_capacity(follow_budget);
+    follow_up.extend(same_pool.iter().take(same_take).cloned());
+    follow_up.extend(neighbor_pool.iter().take(neigh_take).cloned());
+    follow_up.extend(feature_pool.iter().take(feat_take).cloned());
+
+    // Top up any remaining budget if `same_pool` also ran short while other pools still have verified songs
+    let mut ni = neigh_take;
+    let mut fi = feat_take;
+    while follow_up.len() < follow_budget && (ni < neighbor_pool.len() || fi < feature_pool.len()) {
+        if ni < neighbor_pool.len() {
+            follow_up.push(neighbor_pool[ni].clone());
+            ni += 1;
+        } else if fi < feature_pool.len() {
+            follow_up.push(feature_pool[fi].clone());
+            fi += 1;
         }
     }
 
+    // Randomize the entire follow-up order so streaks occur naturally!
+    {
+        let mut rng = rand::thread_rng();
+        follow_up.shuffle(&mut rng);
+    }
+
+    let mut queue = Vec::with_capacity(1 + follow_up.len());
+    queue.push(seed_uri);
+    queue.extend(follow_up);
     queue
 }
 
@@ -1816,5 +1986,27 @@ mod tests {
 
         // Compound title equivalence: "passion fruit" vs "Passionfruit"
         assert!(title_similarity_score("Passionfruit", "passion fruit") >= 74.0);
+    }
+
+    #[test]
+    fn test_randomized_50_40_10_and_50_50_without_features() {
+        let same: Vec<String> = (1..=20).map(|i| format!("same:{}", i)).collect();
+        let neigh: Vec<String> = (1..=20).map(|i| format!("neigh:{}", i)).collect();
+        let feat: Vec<String> = (1..=10).map(|i| format!("feat:{}", i)).collect();
+
+        // 1. With features: exact 50% Same (10) / 40% Neighbor (8) / 10% Feature (2) across 20 follow-up tracks
+        let q1 = mix_50_40_10_randomized("seed:0".to_string(), same.clone(), neigh.clone(), feat, 21);
+        assert_eq!(q1.len(), 21);
+        assert_eq!(q1[0], "seed:0");
+        assert_eq!(q1[1..].iter().filter(|u| u.starts_with("same:")).count(), 10);
+        assert_eq!(q1[1..].iter().filter(|u| u.starts_with("neigh:")).count(), 8);
+        assert_eq!(q1[1..].iter().filter(|u| u.starts_with("feat:")).count(), 2);
+
+        // 2. Without features: exact 50% Same (10) / 50% Neighbor (10) across 20 follow-up tracks
+        let q2 = mix_50_40_10_randomized("seed:0".to_string(), same, neigh, Vec::new(), 21);
+        assert_eq!(q2.len(), 21);
+        assert_eq!(q2[0], "seed:0");
+        assert_eq!(q2[1..].iter().filter(|u| u.starts_with("same:")).count(), 10);
+        assert_eq!(q2[1..].iter().filter(|u| u.starts_with("neigh:")).count(), 10);
     }
 }

@@ -1,13 +1,20 @@
 use crate::spotify::{phonetic_normalize, str_similarity};
+use futures_util::stream::{self, StreamExt};
+use rand::seq::SliceRandom;
 use reqwest::Client;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct CachedPlaylist {
+    #[serde(default)]
+    pub id: String,
     pub name: String,
     pub uri: String,
+    /// Unique artist names inside this playlist (indexed once at startup for owned/collaborative playlists).
+    #[serde(default)]
+    pub artists: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -45,9 +52,17 @@ struct PlaylistsPage {
 #[derive(Deserialize)]
 struct RawPlaylist {
     #[serde(default)]
+    id: String,
+    #[serde(default)]
     name: String,
     #[serde(default)]
     uri: String,
+}
+
+#[derive(Deserialize)]
+struct PlaylistItemsPage {
+    #[serde(default)]
+    items: Vec<Option<SavedTrackWrapper>>,
 }
 
 #[derive(Deserialize)]
@@ -260,6 +275,51 @@ impl UserLibraryCache {
 
         best.map(|(s, t)| (s, t.clone()))
     }
+
+    /// Returns artists who share one or more of the user's own playlists with `target_artist`,
+    /// ranked by co-occurrence (weighting tighter, curated playlists higher than huge catch-all playlists).
+    pub fn playlist_co_artists(&self, target_artist: &str) -> Vec<String> {
+        let target_trimmed = target_artist.trim();
+        if target_trimmed.is_empty() {
+            return Vec::new();
+        }
+
+        // Map lowercase artist -> (canonical display name, weighted co-occurrence score)
+        let mut scores: HashMap<String, (String, f32)> = HashMap::new();
+
+        for pl in &self.playlists {
+            let contains_target = pl
+                .artists
+                .iter()
+                .any(|a| a.eq_ignore_ascii_case(target_trimmed));
+            if !contains_target || pl.artists.len() <= 1 {
+                continue;
+            }
+
+            // Tighter vibe playlists (e.g. 15 artists) contribute higher weight than giant 200-artist dumps
+            let weight = 1.0 / (pl.artists.len() as f32).sqrt();
+
+            for art in &pl.artists {
+                if art.eq_ignore_ascii_case(target_trimmed) {
+                    continue;
+                }
+                let key = art.to_lowercase();
+                let entry = scores
+                    .entry(key)
+                    .or_insert_with(|| (art.clone(), 0.0));
+                entry.1 += weight;
+            }
+        }
+
+        let mut ranked: Vec<(String, f32)> = scores.into_values().collect();
+        // Shuffle before stable-ish descending sort so equal-weight neighbors vary freshly across sessions
+        {
+            let mut rng = rand::thread_rng();
+            ranked.shuffle(&mut rng);
+        }
+        ranked.sort_by(|a, b| b.1.partial_cmp(&a.1).unwrap_or(std::cmp::Ordering::Equal));
+        ranked.into_iter().map(|(name, _)| name).collect()
+    }
 }
 
 fn normalize_plain(s: &str) -> String {
@@ -303,8 +363,18 @@ pub async fn sync_user_library(
                 if let Ok(page) = resp.json::<PlaylistsPage>().await {
                     for pl in page.items.into_iter().flatten() {
                         let name = pl.name.trim().to_string();
+                        let id = if !pl.id.trim().is_empty() {
+                            pl.id.trim().to_string()
+                        } else {
+                            pl.uri.rsplit(':').next().unwrap_or("").to_string()
+                        };
                         if !name.is_empty() && !pl.uri.is_empty() && seen_playlists.insert(pl.uri.clone()) {
-                            cache.playlists.push(CachedPlaylist { name, uri: pl.uri });
+                            cache.playlists.push(CachedPlaylist {
+                                id,
+                                name,
+                                uri: pl.uri,
+                                artists: Vec::new(),
+                            });
                         }
                     }
                     next_url = page.next;
@@ -315,6 +385,58 @@ pub async fn sync_user_library(
                 break;
             }
             _ => break,
+        }
+    }
+
+    // 1b. Index artist memberships for up to 35 of the user's playlists (concurrent batch of 5, <0.5s total on startup)
+    // Note: Spotify 2026 Dev Mode returns items for playlists the user owns or collaborates on, and omits/403s third-party ones.
+    if !cache.playlists.is_empty() {
+        let targets: Vec<(usize, String)> = cache
+            .playlists
+            .iter()
+            .enumerate()
+            .take(35)
+            .filter(|(_, p)| !p.id.is_empty())
+            .map(|(idx, p)| (idx, p.id.clone()))
+            .collect();
+
+        let tok = access_token.trim().to_string();
+        let fetched: Vec<(usize, Vec<RawArtist>)> = stream::iter(targets)
+            .map(|(idx, pid)| {
+                let client = http.clone();
+                let token = tok.clone();
+                async move {
+                    let artists = fetch_playlist_artists(&client, &token, &pid).await;
+                    (idx, artists)
+                }
+            })
+            .buffer_unordered(5)
+            .collect()
+            .await;
+
+        for (idx, raw_artists) in fetched {
+            let mut unique_names = Vec::new();
+            let mut seen_lower = HashSet::new();
+            for art in raw_artists {
+                let trimmed = art.name.trim();
+                if !trimmed.is_empty() {
+                    if seen_lower.insert(trimmed.to_lowercase()) {
+                        unique_names.push(trimmed.to_string());
+                    }
+                    if cache.favorite_artists.len() < 250
+                        && !art.uri.is_empty()
+                        && seen_artists.insert(art.uri.clone())
+                    {
+                        cache.favorite_artists.push(CachedArtist {
+                            name: trimmed.to_string(),
+                            uri: art.uri,
+                        });
+                    }
+                }
+            }
+            if let Some(pl) = cache.playlists.get_mut(idx) {
+                pl.artists = unique_names;
+            }
         }
     }
 
@@ -424,14 +546,47 @@ pub async fn sync_user_library(
         let _ = tokio::fs::write(&cache_path, serialized).await;
     }
 
+    let indexed_playlists = cache.playlists.iter().filter(|p| !p.artists.is_empty()).count();
     eprintln!(
-        "[Spotiplay] Library synced -> {} playlists, {} fav artists, {} fav tracks",
+        "[Spotiplay] Library synced -> {} playlists ({} artist-indexed), {} fav artists, {} fav tracks",
         cache.playlists.len(),
+        indexed_playlists,
         cache.favorite_artists.len(),
         cache.favorite_tracks.len()
     );
 
     cache
+}
+
+/// Fetches unique artists from a playlist's items (supports both Spotify 2026 `/items` and legacy `/tracks` routes).
+async fn fetch_playlist_artists(http: &Client, access_token: &str, playlist_id: &str) -> Vec<RawArtist> {
+    for route in ["items", "tracks"] {
+        let url = format!(
+            "https://api.spotify.com/v1/playlists/{}/{}?limit=100",
+            urlencoding::encode(playlist_id),
+            route
+        );
+        let Ok(resp) = http.get(&url).bearer_auth(access_token).send().await else {
+            break;
+        };
+        if resp.status().as_u16() == 404 && route == "items" {
+            continue;
+        }
+        if !resp.status().is_success() {
+            break;
+        }
+        if let Ok(page) = resp.json::<PlaylistItemsPage>().await {
+            let mut out = Vec::new();
+            for entry in page.items.into_iter().flatten() {
+                if let Some(tr) = entry.item.or(entry.track) {
+                    out.extend(tr.artists);
+                }
+            }
+            return out;
+        }
+        break;
+    }
+    Vec::new()
 }
 
 fn record_raw_track(
@@ -499,12 +654,20 @@ mod tests {
     fn test_match_playlist_implicit_and_explicit() {
         let mut cache = UserLibraryCache::default();
         cache.playlists.push(CachedPlaylist {
+            id: "111".to_string(),
             name: "Chill Vibes".to_string(),
             uri: "spotify:playlist:111".to_string(),
+            artists: vec![
+                "Olivia Rodrigo".to_string(),
+                "Sabrina Carpenter".to_string(),
+                "Gracie Abrams".to_string(),
+            ],
         });
         cache.playlists.push(CachedPlaylist {
+            id: "222".to_string(),
             name: "Deutschrap Workout".to_string(),
             uri: "spotify:playlist:222".to_string(),
+            artists: vec!["Olivia Rodrigo".to_string(), "Sabrina Carpenter".to_string()],
         });
 
         // Implicit: "Spiele Chill Vibes"
@@ -517,5 +680,10 @@ mod tests {
 
         // Normal song shouldn't match a random playlist implicitly
         assert!(cache.match_playlist("Bohemian Rhapsody", false).is_none());
+
+        // Playlist co-artist ranking: Sabrina Carpenter shares 2 playlists with Olivia Rodrigo, Gracie Abrams shares 1
+        let neighbors = cache.playlist_co_artists("Olivia Rodrigo");
+        assert_eq!(neighbors.first().map(|s| s.as_str()), Some("Sabrina Carpenter"));
+        assert!(neighbors.iter().any(|s| s == "Gracie Abrams"));
     }
 }
