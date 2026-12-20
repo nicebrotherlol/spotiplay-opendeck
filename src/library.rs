@@ -419,19 +419,8 @@ pub async fn sync_user_library(
             let mut seen_lower = HashSet::new();
             for art in raw_artists {
                 let trimmed = art.name.trim();
-                if !trimmed.is_empty() {
-                    if seen_lower.insert(trimmed.to_lowercase()) {
-                        unique_names.push(trimmed.to_string());
-                    }
-                    if cache.favorite_artists.len() < 250
-                        && !art.uri.is_empty()
-                        && seen_artists.insert(art.uri.clone())
-                    {
-                        cache.favorite_artists.push(CachedArtist {
-                            name: trimmed.to_string(),
-                            uri: art.uri,
-                        });
-                    }
+                if !trimmed.is_empty() && seen_lower.insert(trimmed.to_lowercase()) {
+                    unique_names.push(trimmed.to_string());
                 }
             }
             if let Some(pl) = cache.playlists.get_mut(idx) {
