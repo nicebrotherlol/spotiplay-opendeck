@@ -14,7 +14,7 @@ Low-RAM, local-Whisper (mixed German & English) voice-to-Spotify plugin for **Op
   - Say *"Spiele meine Lieblingssongs"* / *"Play my liked songs"* to shuffle your favorites.
   - Feeds your favorite artists & playlist names to Whisper as a proper-noun glossary so mixed German + English commands (*"Spiele Glue Song von beabadoobee"*) transcribe accurately, and boosts your favorites during search.
 - **Artist Shuffle:** Say *"Spiele Songs von {Artist}"*, *"Spiele Lieder von {Artist}"*, *"Spiele was von {Artist}"*, or *"Shuffle {Artist}"* to shuffle a randomized queue of that artist's songs.
-- **Voice Playback Controls:** Say *"Pause"*, *"Weiter"* / *"Skip"*, *"Zurück"*, *"Fortsetzen"*, *"Shuffle an/aus"*, *"Lauter"*, *"Leiser"*, or *"Lautstärke auf 40 Prozent"*.
+- **Voice Playback Controls:** Say *"Pause"*, *"Weiter"* / *"Skip"*, *"Zurück"*, *"Fortsetzen"*, *"Shuffle an/aus"*.
 - **Album Cover Art on Key:** Displays the matched song/artist cover art on your Stream Deck key for 5 seconds when playback starts (toggleable in settings).
 - **Dark & Light Mode UI:** Dropdowns and fields automatically match OpenDeck's selected Dark or Light theme.
 
